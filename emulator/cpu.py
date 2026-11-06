@@ -55,6 +55,9 @@ class CpuEmulator:
         self.busy_jiffies = [0.0] * cores
         self.total_jiffies = [0.0] * cores
         self._relative_load = BACKGROUND_LOAD
+        self.power_w = idle_power_w
+        self.manual_demand_pct = 0.0
+        self.manual_cores = cores
         self.set_workload("idle")
         self._create_files()
 
@@ -69,6 +72,20 @@ class CpuEmulator:
         self.bursts_done = 0
         self.pause_left_s = 0.0
         self.finish_time_s = None
+
+    def set_manual(self, demand_pct: float | None = None, cores: int | None = None) -> None:
+        """Tryb ręczny: zapotrzebowanie jako procent mocy rdzenia przy częstotliwości maksymalnej.
+
+        Im niższa częstotliwość, tym większe obciążenie przy tym samym zapotrzebowaniu.
+        """
+        if self.workload != "manual":
+            self.workload = "manual"
+            self.workload_time_s = 0.0
+            self.finish_time_s = None
+        if demand_pct is not None:
+            self.manual_demand_pct = min(max(float(demand_pct), 0.0), 100.0)
+        if cores is not None:
+            self.manual_cores = min(max(int(cores), 1), self.cores)
 
     @property
     def finished(self) -> bool:
@@ -118,7 +135,11 @@ class CpuEmulator:
         busy_cores = self._busy_core_count()
         background = BACKGROUND_LOAD * (1 + self.rng.uniform(-0.3, 0.3))
         idle_core_util = min(background / speed, 1.0)
-        utils = [1.0 if i < busy_cores else idle_core_util for i in range(self.cores)]
+        if self.workload == "manual":
+            active_util = max(min(self.manual_demand_pct / 100.0 / speed, 1.0), idle_core_util)
+            utils = [active_util if i < self.manual_cores else idle_core_util for i in range(self.cores)]
+        else:
+            utils = [1.0 if i < busy_cores else idle_core_util for i in range(self.cores)]
 
         for i, util in enumerate(utils):
             jiffies = USER_HZ * dt
@@ -129,6 +150,7 @@ class CpuEmulator:
         volt = self._voltage(self.freq_khz)
         ghz = self.freq_khz / 1e6
         power_w = self.idle_power_w + sum(self.capacitance * volt**2 * ghz * util for util in utils)
+        self.power_w = power_w
         self.energy_uj += power_w * dt * 1e6
         target_c = self.ambient_c + self.thermal_r * power_w
         self.temp_c += (target_c - self.temp_c) * (dt / self.thermal_tau_s)
@@ -138,7 +160,7 @@ class CpuEmulator:
         self._advance_workload(dt, speed)
 
     def _advance_workload(self, dt: float, speed: float) -> None:
-        if self.finished:
+        if self.finished or self.workload == "manual":
             return
         if self.workload == "bursty":
             self._advance_bursts(dt, speed)

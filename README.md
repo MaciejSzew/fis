@@ -64,6 +64,14 @@ Dostępne obciążenia: `idle`, `full`, `single`, `bursty`, `demo`. Wykresy z wy
 .venv/bin/python -m plots.plot_results results/emulator/raw.csv --out results/emulator/figures --caption "Symulacja w emulatorze, nie pomiar"
 ```
 
+Sterowanie ręczne: okno z suwakami, w którym na żywo zmieniasz warunki pracy, a sterownik na nie reaguje.
+
+```bash
+.venv/bin/python -m demo.interactive
+```
+
+Suwaki to zapotrzebowanie na moc, liczba zajętych rdzeni, temperatura otoczenia i słabość chłodzenia (opór cieplny). Zapotrzebowanie to procent mocy rdzenia przy częstotliwości maksymalnej, więc przy niższym limicie to samo zapotrzebowanie daje większe obciążenie. Opcja `--speed 4` przyspiesza czas, a `--log plik.csv` zapisuje przebieg. Na prawdziwym sprzęcie podobny efekt da obciążenie typu `stress-ng --cpu 2 --cpu-load 40`.
+
 Parametry modelu mocy i temperatury w `emulator/cpu.py` są przyjęte, a nie zmierzone. Emulator pokazuje, jak działa sterownik, ale nie dowodzi jego przewagi: przy mniejszym oporze cieplnym (0,5 K/W zamiast 0,9 K/W) sterownik rozmyty przy pełnym obciążeniu nie obniża już limitu z powodu temperatury, więc prawie nie różni się od `performance`. Wyniki emulatora trzeba na prezentacji oznaczać jako symulację.
 
 ## Prawdziwy Linux
