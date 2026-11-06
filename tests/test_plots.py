@@ -24,7 +24,7 @@ def write_timeline(path):
         writer = csv.writer(handle)
         writer.writerow(LOG_COLUMNS)
         for t in range(5):
-            writer.writerow([t * 0.5, 50, 0, 60, 0, 100 - t, ""])
+            writer.writerow([t * 0.5, 50, 0, 60, 0, 100 - t, "", ""])
 
 
 def test_model_plots_created(tmp_path):

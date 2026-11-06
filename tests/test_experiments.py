@@ -91,7 +91,7 @@ def test_series_writes_each_result_immediately(fake_root, tmp_path, monkeypatch)
     out = tmp_path / "raw.csv"
     code = main(["--root", str(fake_root), "--modes", "performance", "powersave", "--workloads", "idle",
                  "--repeats", "2", "--out", str(out), "--state", str(tmp_path / "s.json"),
-                 "--period", "0.01", "--cool-timeout", "0"])
+                 "--period", "0.01", "--cool-timeout", "0", "--soak", "0"])
     rows = list(csv.DictReader(out.open(encoding="utf-8")))
     assert code == 0
     assert len(rows) == 4

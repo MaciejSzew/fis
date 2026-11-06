@@ -64,17 +64,17 @@ Dostępne obciążenia: `idle`, `full`, `single`, `bursty`, `demo`. Wykresy z wy
 .venv/bin/python -m plots.plot_results results/emulator/raw.csv --out results/emulator/figures --caption "Symulacja w emulatorze, nie pomiar"
 ```
 
-Parametry modelu mocy i temperatury w `emulator/cpu.py` są przyjęte, a nie zmierzone. Wyniki emulatora trzeba na prezentacji oznaczać jako symulację.
+Parametry modelu mocy i temperatury w `emulator/cpu.py` są przyjęte, a nie zmierzone. Emulator pokazuje, jak działa sterownik, ale nie dowodzi jego przewagi: przy mniejszym oporze cieplnym (0,5 K/W zamiast 0,9 K/W) sterownik rozmyty przy pełnym obciążeniu zachowuje się tak samo jak `performance`. Wyniki emulatora trzeba na prezentacji oznaczać jako symulację.
 
 ## Prawdziwy Linux
 
-1. Sprawdź komputer. Kod wyjścia 0 oznacza, że sterownik może działać. Brak `energy` lub `schedutil` nie blokuje pracy, ale zawęża porównanie.
+1. Sprawdź komputer. Kod wyjścia 0 oznacza, że sterownik może działać. Brak `energy` lub `schedutil` nie blokuje pracy, ale zawęża porównanie. Program próbnie obniża limit i podaje sterownik jądra. Przy `intel_pstate` i `amd-pstate-epp` tryb `powersave` działa dynamicznie, więc opisz go tak na slajdach.
 
    ```bash
    sudo .venv/bin/python -m fuzzy_cpu.preflight
    ```
 
-2. Uruchom sterownik na 60 s, a w drugim terminalu `stress-ng --cpu 0 --timeout 30`.
+2. Uruchom sterownik na 60 s, a w drugim terminalu `stress-ng --cpu 0 --timeout 30`. W logu porównaj `limit_pct` z rzeczywistą częstotliwością `cur_khz`. Powtórz próbę z `stress-ng --cpu 1 --timeout 30`: jeśli `load_pct` jest niskie, a limit spada, wątek skacze po rdzeniach i sposób liczenia obciążenia trzeba zmienić.
 
    ```bash
    sudo .venv/bin/python -m fuzzy_cpu.controller --duration 60 --log results/run.csv
@@ -86,7 +86,7 @@ Parametry modelu mocy i temperatury w `emulator/cpu.py` są przyjęte, a nie zmi
    sudo .venv/bin/python -m experiments.run_experiment --repeats 1 --out results/probe.csv --full-ops 20000 --single-ops 3000
    ```
 
-4. Wykonaj serię końcową z tymi samymi `--full-ops` i `--single-ops`. Podczas pomiarów zamknij inne programy, a laptop podłącz do zasilania. Plik wyników jest dopisywany, więc przed nową serią usuń stary.
+4. Wykonaj serię końcową z tymi samymi `--full-ops` i `--single-ops`. Przed każdym zadaniem system czeka 30 s bezczynnie (`--soak`), żeby było widać, jak szybko dany tryb reaguje; tego czasu nie wlicza się do wyników. Podczas pomiarów zamknij inne programy, a laptop podłącz do zasilania. Plik wyników jest dopisywany, więc przed nową serią usuń stary.
 
    ```bash
    sudo .venv/bin/python -m experiments.run_experiment --repeats 5 --out results/raw.csv
@@ -112,7 +112,7 @@ Parametry modelu mocy i temperatury w `emulator/cpu.py` są przyjęte, a nie zmi
    sudo PYTHON=.venv/bin/python bash demo/run_demo.sh
    ```
 
-Sterownik sam przywraca governor i limit po zakończeniu, błędzie, Ctrl+C i SIGTERM. Po `kill -9` użyj:
+Sterownik i seria pomiarów same przywracają governor i limit po zakończeniu, błędzie, Ctrl+C i SIGTERM. Kod wyjścia 2 oznacza, że przywracanie się nie powiodło. Wtedy, a także po `kill -9`, użyj:
 
 ```bash
 sudo .venv/bin/python -m fuzzy_cpu.restore
@@ -132,8 +132,9 @@ sudo .venv/bin/python -m fuzzy_cpu.restore
 ## Dane i ograniczenia
 
 - Dane pochodzą z własnych pomiarów zapisywanych w `results/`. Zawartość `results/emulator/` to wyłącznie symulacja.
-- W obciążeniach `full` i `single` praca jest stała, więc energię i czas można porównywać wprost.
-- `bursty` i `idle` trwają stały czas. Tryb wolniejszy wykonuje w `bursty` mniej pracy, więc niższa energia nie musi oznaczać lepszej wydajności energetycznej.
+- W obciążeniach `full`, `single` i `bursty` praca jest stała, więc energię i czas można porównywać wprost.
+- `idle` trwa stały czas i pokazuje zużycie podczas bezczynności.
+- Obciążenie liczone jest jako maksimum z rdzeni, więc wątek często zmieniający rdzeń może wyglądać na małe obciążenie. Trzeba to sprawdzić na prawdziwym sprzęcie (krok 2).
 - RAPL obejmuje tylko część zużycia energii komputera, a wyniki dotyczą jednego komputera.
 - Sterownik reaguje co 0,5 s, a `schedutil` znacznie częściej, więc może przegrywać pod względem czasu.
 - Emulator ma jedną częstotliwość dla całego procesora i nie modeluje turbo.

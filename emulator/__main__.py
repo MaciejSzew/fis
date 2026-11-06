@@ -18,7 +18,7 @@ def run_command(args) -> int:
         Path(args.log).parent.mkdir(parents=True, exist_ok=True)
     try:
         row = simulate_run("fuzzy", args.workload, seed=args.seed, log_path=args.log,
-                           root=args.root, speed=args.speed)
+                           root=args.root, speed=args.speed, soak_s=0)
     except KeyboardInterrupt:
         print("Przerwano.")
         return 0

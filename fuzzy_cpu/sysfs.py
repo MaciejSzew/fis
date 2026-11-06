@@ -3,6 +3,9 @@
 Każda funkcja dostaje katalog `root`, dzięki czemu ten sam kod działa
 na prawdziwym systemie (root="/"), w testach i z emulatorem.
 """
+import signal
+import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,10 +14,17 @@ HWMON_DIR = Path("sys/class/hwmon")
 # Linux używa intel-rapl:0; Windows nie dopuszcza ":" w nazwie, więc testy i emulator mają intel-rapl_0.
 RAPL_DIRS = (Path("sys/class/powercap/intel-rapl:0"), Path("sys/class/powercap/intel-rapl_0"))
 CPU_TEMP_CHIPS = {"coretemp", "k10temp", "zenpower"}
+PLAUSIBLE_TEMP_C = (1.0, 125.0)
+# Liczniki idle i iowait w /proc/stat potrafią się lekko cofnąć, dlatego mały spadek nie jest błędem.
+COUNTER_TOLERANCE_JIFFIES = 100
 
 
 class SensorError(Exception):
     """Nie udało się odczytać wymaganego pomiaru."""
+
+
+class RestoreError(Exception):
+    """Nie udało się w pełni przywrócić ustawień procesora."""
 
 
 @dataclass
@@ -37,7 +47,7 @@ def read_core_times(root: Path) -> dict[str, tuple[int, int]]:
     stat = Path(root) / "proc/stat"
     try:
         lines = stat.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         raise SensorError(f"nie można odczytać {stat}: {exc}") from exc
     times = {}
     for line in lines:
@@ -61,6 +71,8 @@ def max_core_load(prev: dict, cur: dict) -> float:
     for core, (busy, total) in cur.items():
         if core not in prev:
             continue
+        if prev[core][0] - busy > COUNTER_TOLERANCE_JIFFIES or prev[core][1] - total > COUNTER_TOLERANCE_JIFFIES:
+            raise SensorError(f"liczniki rdzenia {core} cofnęły się")
         elapsed = total - prev[core][1]
         if elapsed > 0:
             loads.append(100.0 * (busy - prev[core][0]) / elapsed)
@@ -73,13 +85,16 @@ def read_temp_c(root: Path) -> float:
     for chip in sorted((Path(root) / HWMON_DIR).glob("hwmon*")):
         try:
             name = (chip / "name").read_text(encoding="utf-8").strip()
-        except OSError:
+        except (OSError, ValueError):
             continue
         if name in CPU_TEMP_CHIPS:
             temps += [_read_int(path) / 1000.0 for path in sorted(chip.glob("temp*_input"))]
     if not temps:
         raise SensorError("brak czujnika temperatury procesora")
-    return max(temps)
+    plausible = [t for t in temps if PLAUSIBLE_TEMP_C[0] <= t <= PLAUSIBLE_TEMP_C[1]]
+    if not plausible:
+        raise SensorError(f"niewiarygodne odczyty temperatury: {temps}")
+    return max(plausible)
 
 
 def _read_optional_int(path: Path) -> int | None:
@@ -142,18 +157,63 @@ def available_governors(root: Path) -> set[str]:
         return set()
 
 
+def read_cur_freq_khz(root: Path) -> int | None:
+    policies = _policies(root)
+    return _read_optional_int(policies[0] / "scaling_cur_freq") if policies else None
+
+
+def read_driver(root: Path) -> str | None:
+    policies = _policies(root)
+    if not policies:
+        return None
+    try:
+        return (policies[0] / "scaling_driver").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return None
+
+
+def _write_value(path: Path, value) -> None:
+    path.write_text(str(value), encoding="utf-8")
+
+
 def set_limit_pct(root: Path, pct: float) -> None:
     max_khz = read_cpufreq_state(root).max_khz
     for policy in _policies(root):
-        (policy / "scaling_max_freq").write_text(str(round(max_khz * pct / 100.0)), encoding="utf-8")
+        _write_value(policy / "scaling_max_freq", round(max_khz * pct / 100.0))
 
 
 def set_governor(root: Path, name: str) -> None:
     for policy in _policies(root):
-        (policy / "scaling_governor").write_text(name, encoding="utf-8")
+        _write_value(policy / "scaling_governor", name)
+
+
+@contextmanager
+def _signals_ignored():
+    """Drugi Ctrl+C albo SIGTERM nie może przerwać przywracania w połowie."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    saved = {sig: signal.signal(sig, signal.SIG_IGN) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for sig, handler in saved.items():
+            signal.signal(sig, handler)
 
 
 def restore_state(root: Path, state: CpufreqState) -> None:
-    for policy in _policies(root):
-        (policy / "scaling_governor").write_text(state.governors[policy.name], encoding="utf-8")
-        (policy / "scaling_max_freq").write_text(str(state.limits[policy.name]), encoding="utf-8")
+    """Przywraca wszystko, co się da, i dopiero na końcu zgłasza błędy. Pomija wartości już poprawne."""
+    errors = []
+    with _signals_ignored():
+        for policy in _policies(root):
+            # Najpierw limit, żeby po częściowym błędzie procesor nie został spowolniony.
+            for filename, value in (("scaling_max_freq", state.limits[policy.name]),
+                                    ("scaling_governor", state.governors[policy.name])):
+                path = policy / filename
+                try:
+                    if path.read_text(encoding="utf-8").strip() != str(value):
+                        _write_value(path, value)
+                except (OSError, ValueError) as exc:
+                    errors.append(f"{path}: {exc}")
+    if errors:
+        raise RestoreError("; ".join(errors))

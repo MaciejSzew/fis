@@ -2,6 +2,7 @@
 import argparse
 import csv
 import random
+import shutil
 import signal
 import subprocess
 import sys
@@ -9,25 +10,37 @@ import time
 from pathlib import Path
 
 from fuzzy_cpu import sysfs
-from fuzzy_cpu.controller import DEFAULT_STATE_PATH, Controller
+from fuzzy_cpu.controller import DEFAULT_STATE_PATH, Controller, recover_state, save_state
 
 RAW_COLUMNS = ["mode", "workload", "repeat", "time_s", "energy_j", "temp_max_c", "temp_mean_c"]
 MODES = ["fuzzy", "schedutil", "performance", "powersave"]
-BURSTY_SCRIPT = "for i in 1 2 3 4 5 6; do stress-ng --cpu 0 --timeout 10; sleep 10; done"
+BURST_COUNT = 6
+DEFAULT_SOAK_S = 30.0  # bezczynność przed zadaniem, żeby było widać, jak szybko tryb reaguje
 
 
 def build_workloads(full_ops: int = 20000, single_ops: int = 3000) -> dict[str, list[str]]:
-    """Liczby operacji dobierz tak, by przy `performance` każde zadanie trwało około 60 s."""
+    """Liczby operacji dobierz tak, by przy `performance` full i single trwały około 60 s.
+
+    W bursty każda seria ma stałą pracę, więc energię trybów można porównywać wprost.
+    """
     matrix = ["--cpu-method", "matrixprod", "--cpu-ops"]
+    burst = " ".join(["stress-ng", "--cpu", "0", *matrix, str(full_ops // BURST_COUNT)])
     return {
         "full": ["stress-ng", "--cpu", "0", *matrix, str(full_ops)],
         "single": ["stress-ng", "--cpu", "1", *matrix, str(single_ops)],
-        "bursty": ["bash", "-c", BURSTY_SCRIPT],
+        "bursty": ["bash", "-c", f"for i in 1 2 3 4 5 6; do {burst} || exit 1; sleep 10; done"],
         "idle": ["sleep", "120"],
     }
 
 
 WORKLOADS = build_workloads()
+
+
+def required_programs(command: list[str]) -> set[str]:
+    programs = {command[0]}
+    if "stress-ng" in " ".join(command):
+        programs.add("stress-ng")
+    return programs
 
 
 def plan_runs(modes: list[str], workloads: list[str], repeats: int, available: set[str],
@@ -56,8 +69,11 @@ def wait_until_cool(root: Path, idle_temp_c: float, margin_c: float = 3.0, timeo
 
 
 def run_one(root: Path, mode: str, workload: str, repeat: int, command: list[str],
-            state_path: Path = DEFAULT_STATE_PATH, period_s: float = 0.5) -> dict:
+            state_path: Path = DEFAULT_STATE_PATH, period_s: float = 0.5, soak_s: float = 0.0) -> dict:
+    """Jeden przebieg. Czas, energia i temperatura dotyczą samego zadania, bez bezczynności przed nim."""
     root = Path(root)
+    state_path = Path(state_path)
+    recover_state(root, state_path)
     original = sysfs.read_cpufreq_state(root)
     controller = None
     energy_range = sysfs.read_energy_range_uj(root)
@@ -69,8 +85,16 @@ def run_one(root: Path, mode: str, workload: str, repeat: int, command: list[str
             controller = Controller(root, period_s=period_s, state_path=state_path)
             controller.start()
         else:
+            save_state(state_path, original)
             sysfs.set_governor(root, mode)
             sysfs.set_limit_pct(root, 100)
+
+        soak_end = time.monotonic() + soak_s
+        while time.monotonic() < soak_end:
+            if controller:
+                controller.step()
+            time.sleep(period_s)
+
         last_energy = sysfs.read_energy_uj(root)
         started = time.monotonic()
         process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -98,7 +122,9 @@ def run_one(root: Path, mode: str, workload: str, repeat: int, command: list[str
             process.wait()
         if controller:
             controller.stop()
-        sysfs.restore_state(root, original)
+        else:
+            sysfs.restore_state(root, original)
+            state_path.unlink(missing_ok=True)
     return {
         "mode": mode,
         "workload": workload,
@@ -124,38 +150,58 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state", default=str(DEFAULT_STATE_PATH))
     parser.add_argument("--period", type=float, default=0.5)
     parser.add_argument("--cool-timeout", type=float, default=180.0)
-    parser.add_argument("--full-ops", type=int, help="liczba operacji dla obciążenia full")
+    parser.add_argument("--soak", type=float, default=DEFAULT_SOAK_S, help="bezczynność przed zadaniem [s]")
+    parser.add_argument("--full-ops", type=int, help="liczba operacji dla obciążeń full i bursty")
     parser.add_argument("--single-ops", type=int, help="liczba operacji dla obciążenia single")
     args = parser.parse_args(argv)
 
     root = Path(args.root)
     workloads = dict(WORKLOADS)
-    defaults = build_workloads(args.full_ops or 20000, args.single_ops or 3000)
+    custom = build_workloads(args.full_ops or 20000, args.single_ops or 3000)
     if args.full_ops:
-        workloads["full"] = defaults["full"]
+        workloads["full"] = custom["full"]
+        workloads["bursty"] = custom["bursty"]
     if args.single_ops:
-        workloads["single"] = defaults["single"]
+        workloads["single"] = custom["single"]
+
+    missing = sorted(
+        program
+        for name in args.workloads
+        for program in required_programs(workloads[name])
+        if shutil.which(program) is None
+    )
+    if missing:
+        print(f"Błąd: brak programów: {', '.join(missing)}.", file=sys.stderr)
+        return 1
 
     signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     is_new = not out.exists()
     runs = plan_runs(args.modes, args.workloads, args.repeats, sysfs.available_governors(root))
-    idle_temp = sysfs.read_temp_c(root)
     with out.open("a", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, RAW_COLUMNS)
         if is_new:
             writer.writeheader()
+            handle.flush()
         try:
+            idle_temp = sysfs.read_temp_c(root)
             for number, (mode, workload, repeat) in enumerate(runs, 1):
                 wait_until_cool(root, idle_temp, timeout_s=args.cool_timeout)
                 print(f"[{number}/{len(runs)}] {mode} / {workload} / powtórzenie {repeat}", flush=True)
                 writer.writerow(run_one(root, mode, workload, repeat, workloads[workload],
-                                        Path(args.state), args.period))
+                                        Path(args.state), args.period, args.soak))
                 handle.flush()
         except KeyboardInterrupt:
             print("Przerwano; wyniki dotąd zapisane, ustawienia przywrócone.")
             return 130
+        except sysfs.RestoreError as exc:
+            print(f"NIE przywrócono wszystkich ustawień: {exc}\n"
+                  f"Spróbuj: python -m fuzzy_cpu.restore --state {args.state}", file=sys.stderr)
+            return 2
+        except (sysfs.SensorError, OSError, subprocess.CalledProcessError) as exc:
+            print(f"Błąd: {exc}. Seria przerwana, wyniki dotąd zapisane.", file=sys.stderr)
+            return 1
     return 0
 
 

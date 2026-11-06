@@ -19,6 +19,7 @@ FIXED_WORK_S = 60.0  # praca odpowiadająca 60 s przy częstotliwości maksymaln
 IDLE_DURATION_S = 120.0
 BURST_S = 10.0
 BURST_COUNT = 6
+BURST_WORK_S = 10.0  # praca jednej serii przy częstotliwości maksymalnej
 DEMO_START_S = 15.0
 DEMO_END_S = 45.0
 DEMO_DURATION_S = 65.0
@@ -64,7 +65,9 @@ class CpuEmulator:
             raise ValueError(f"nieznane obciążenie: {name}")
         self.workload = name
         self.workload_time_s = 0.0
-        self.work_left_s = FIXED_WORK_S
+        self.work_left_s = BURST_WORK_S if name == "bursty" else FIXED_WORK_S
+        self.bursts_done = 0
+        self.pause_left_s = 0.0
         self.finish_time_s = None
 
     @property
@@ -74,7 +77,6 @@ class CpuEmulator:
     def _duration_s(self) -> float | None:
         return {
             "idle": IDLE_DURATION_S,
-            "bursty": 2 * BURST_S * BURST_COUNT,
             "demo": DEMO_DURATION_S,
         }.get(self.workload)
 
@@ -88,7 +90,7 @@ class CpuEmulator:
         if self.workload == "single":
             return 1
         if self.workload == "bursty":
-            return self.cores if t % (2 * BURST_S) < BURST_S else 0
+            return self.cores if self.pause_left_s <= 0 else 0
         if self.workload == "demo":
             return self.cores if DEMO_START_S <= t < DEMO_END_S else 0
         return 0
@@ -138,12 +140,27 @@ class CpuEmulator:
     def _advance_workload(self, dt: float, speed: float) -> None:
         if self.finished:
             return
-        if self.workload in ("full", "single"):
+        if self.workload == "bursty":
+            self._advance_bursts(dt, speed)
+        elif self.workload in ("full", "single"):
             self.work_left_s -= dt * speed
             if self.work_left_s <= 0:
                 self.finish_time_s = self.workload_time_s
         elif self.workload_time_s >= self._duration_s():
             self.finish_time_s = self.workload_time_s
+
+    def _advance_bursts(self, dt: float, speed: float) -> None:
+        if self.pause_left_s > 0:
+            self.pause_left_s -= dt
+            if self.pause_left_s <= 0:
+                if self.bursts_done == BURST_COUNT:
+                    self.finish_time_s = self.workload_time_s
+                self.work_left_s = BURST_WORK_S
+            return
+        self.work_left_s -= dt * speed
+        if self.work_left_s <= 0:
+            self.bursts_done += 1
+            self.pause_left_s = BURST_S
 
     def tick(self, dt_s: float) -> None:
         """Przesuwa czas o dt_s. Governor i limit czyta z plików, a pomiary do nich zapisuje."""

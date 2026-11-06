@@ -12,7 +12,7 @@ from pathlib import Path
 from fuzzy_cpu import sysfs
 from fuzzy_cpu.model import TREND_RANGE, infer
 
-LOG_COLUMNS = ["t_s", "load_pct", "trend", "temp_c", "delta_pct", "limit_pct", "energy_uj"]
+LOG_COLUMNS = ["t_s", "load_pct", "trend", "temp_c", "delta_pct", "limit_pct", "energy_uj", "cur_khz"]
 DEFAULT_STATE_PATH = Path(tempfile.gettempdir()) / "fuzzy_cpu_state.json"
 
 
@@ -32,6 +32,20 @@ def load_state(path: Path) -> sysfs.CpufreqState:
     return sysfs.CpufreqState(**json.loads(Path(path).read_text(encoding="utf-8")))
 
 
+def save_state(path: Path, state: sysfs.CpufreqState) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(asdict(state)), encoding="utf-8")
+
+
+def recover_state(root: Path, path: Path) -> None:
+    """Poprzednie uruchomienie nie posprzątało, więc prawdziwy stan początkowy jest w pliku."""
+    path = Path(path)
+    if path.exists():
+        sysfs.restore_state(root, load_state(path))
+        path.unlink()
+
+
 class Controller:
     def __init__(self, root, period_s: float = 0.5, log_path=None,
                  state_path=DEFAULT_STATE_PATH, clock=time.monotonic):
@@ -45,17 +59,16 @@ class Controller:
         self._log = None
 
     def start(self) -> None:
-        if self.state_path.exists():
-            # Poprzednie uruchomienie nie posprzątało, więc prawdziwy stan początkowy jest w pliku.
-            sysfs.restore_state(self.root, load_state(self.state_path))
-        self._state = sysfs.read_cpufreq_state(self.root)
-        self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        self.state_path.write_text(json.dumps(asdict(self._state)), encoding="utf-8")
+        """Po błędzie w tej metodzie trzeba wywołać stop(); robią to run() i run_one()."""
+        recover_state(self.root, self.state_path)
+        state = sysfs.read_cpufreq_state(self.root)
+        save_state(self.state_path, state)
+        self._state = state
 
         sysfs.set_governor(self.root, "performance")
         sysfs.set_limit_pct(self.root, 100)
         self._limit = 100.0
-        self._min_pct = 100.0 * self._state.min_khz / self._state.max_khz
+        self._min_pct = 100.0 * state.min_khz / state.max_khz
         self._smoothed = None
         self._times = sysfs.read_core_times(self.root)
         self._t0 = self.clock()
@@ -83,6 +96,7 @@ class Controller:
             "delta_pct": delta,
             "limit_pct": self._limit,
             "energy_uj": sysfs.read_energy_uj(self.root),
+            "cur_khz": sysfs.read_cur_freq_khz(self.root),
         }
         if self._log:
             self._log.writerow(["" if sample[c] is None else sample[c] for c in LOG_COLUMNS])
@@ -90,6 +104,7 @@ class Controller:
         return sample
 
     def stop(self) -> None:
+        """Przywraca ustawienia. Jeśli się nie uda, plik stanu zostaje dla fuzzy_cpu.restore."""
         if self._log_file:
             self._log_file.close()
             self._log_file = self._log = None
@@ -99,11 +114,11 @@ class Controller:
             self.state_path.unlink(missing_ok=True)
 
     def run(self, duration_s: float | None = None) -> None:
-        """Działa do końca czasu albo Ctrl+C; zawsze przywraca ustawienia systemu."""
-        if self._state is None:
-            self.start()
-        end = None if duration_s is None else self.clock() + duration_s
+        """Działa do końca czasu albo Ctrl+C; zawsze próbuje przywrócić ustawienia systemu."""
         try:
+            if self._state is None:
+                self.start()
+            end = None if duration_s is None else self.clock() + duration_s
             while end is None or self.clock() < end:
                 self.step()
                 time.sleep(self.period_s)
@@ -128,9 +143,12 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
     try:
         Controller(args.root, args.period, args.log, args.state).run(args.duration)
+    except sysfs.RestoreError as exc:
+        print(f"NIE przywrócono wszystkich ustawień: {exc}\n"
+              f"Spróbuj: python -m fuzzy_cpu.restore --state {args.state}", file=sys.stderr)
+        return 2
     except (sysfs.SensorError, OSError) as exc:
-        print(f"Błąd: {exc}. Ustawienia systemu przywrócono, jeśli sterownik zdążył je zmienić.",
-              file=sys.stderr)
+        print(f"Błąd: {exc}. Ustawienia systemu przywrócono.", file=sys.stderr)
         return 1
     return 0
 
