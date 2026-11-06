@@ -114,6 +114,12 @@ Parametry modelu mocy i temperatury w `emulator/cpu.py` są przyjęte, a nie zmi
    .venv/bin/python -m plots.plot_results results/raw.csv --timeline results/run.csv
    ```
 
+   Siatki limitu (z reguł modelu i z emulatora, około minuty):
+
+   ```bash
+   .venv/bin/python -m plots.plot_grid
+   ```
+
 6. Pokaz na żywo:
 
    ```bash
