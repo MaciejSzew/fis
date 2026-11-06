@@ -64,7 +64,7 @@ Dostępne obciążenia: `idle`, `full`, `single`, `bursty`, `demo`. Wykresy z wy
 .venv/bin/python -m plots.plot_results results/emulator/raw.csv --out results/emulator/figures --caption "Symulacja w emulatorze, nie pomiar"
 ```
 
-Parametry modelu mocy i temperatury w `emulator/cpu.py` są przyjęte, a nie zmierzone. Emulator pokazuje, jak działa sterownik, ale nie dowodzi jego przewagi: przy mniejszym oporze cieplnym (0,5 K/W zamiast 0,9 K/W) sterownik rozmyty przy pełnym obciążeniu zachowuje się tak samo jak `performance`. Wyniki emulatora trzeba na prezentacji oznaczać jako symulację.
+Parametry modelu mocy i temperatury w `emulator/cpu.py` są przyjęte, a nie zmierzone. Emulator pokazuje, jak działa sterownik, ale nie dowodzi jego przewagi: przy mniejszym oporze cieplnym (0,5 K/W zamiast 0,9 K/W) sterownik rozmyty przy pełnym obciążeniu nie obniża już limitu z powodu temperatury, więc prawie nie różni się od `performance`. Wyniki emulatora trzeba na prezentacji oznaczać jako symulację.
 
 ## Prawdziwy Linux
 
