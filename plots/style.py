@@ -1,9 +1,6 @@
 """Wspólny wygląd wykresów do slajdów."""
 import matplotlib
-
-matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 SURFACE = "#fcfcfb"
 TEXT = "#0b0b0b"
@@ -13,7 +10,10 @@ SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
 DIVERGING = ["#2a78d6", "#f0efec", "#eb6834"]  # chłodny: obniżanie, ciepły: podnoszenie
 
 
-def apply_style() -> None:
+def apply_style(headless: bool = True) -> None:
+    """headless=True zapisuje do plików bez okna; demo na żywo potrzebuje okna."""
+    if headless:
+        matplotlib.use("Agg")
     plt.rcParams.update({
         "figure.facecolor": SURFACE,
         "axes.facecolor": SURFACE,
