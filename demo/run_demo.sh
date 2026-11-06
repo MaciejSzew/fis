@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pokaz na prawdziwym Linuksie. Uruchom z katalogu projektu: sudo bash demo/run_demo.sh
+# Pokaz na prawdziwym Linuksie. Uruchom z katalogu projektu: sudo PYTHON=.venv/bin/python bash demo/run_demo.sh
 set -euo pipefail
 
 PYTHON="${PYTHON:-python3}"
@@ -19,7 +19,12 @@ trap cleanup EXIT
 "$PYTHON" -m fuzzy_cpu.controller --log "$LOG" &
 pids+=("$!")
 
-"$PYTHON" -m demo.live "$LOG" &
+# Okno nie potrzebuje roota, a jako root często nie może połączyć się z pulpitem.
+if [ -n "${SUDO_USER:-}" ]; then
+    sudo -u "$SUDO_USER" "$PYTHON" -m demo.live "$LOG" &
+else
+    "$PYTHON" -m demo.live "$LOG" &
+fi
 live_pid=$!
 pids+=("$live_pid")
 

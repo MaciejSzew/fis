@@ -578,3 +578,15 @@ Expected: testy przechodzą, preflight kończy się kodem 0, prezentacja zajmuje
 git add README.md results fuzzy_cpu/model.py
 git commit -m "docs: wyniki końcowe, strojenie i instrukcja uruchomienia"
 ```
+
+### Task 8: Emulator procesora (dodane na prośbę użytkownika)
+
+**Files:**
+- Create: `emulator/__init__.py`, `emulator/cpu.py`, `emulator/simulate.py`, `emulator/__main__.py`
+- Test: `tests/test_emulator.py`
+
+**Interfaces:**
+- Consumes: `sysfs` (układ katalogów), `Controller` (Task 3), `plan_runs`, `RAW_COLUMNS`, `MODES` (Task 4), `summarize` (Task 4).
+- Produces: `CpuEmulator(root, cores=8, ...)` z `tick(dt_s)` i `set_workload(name)`; `simulate_run(mode, workload, repeat=0, seed=1, log_path=None, root=None, speed=0) -> dict`; CLI `python -m emulator run` oraz `python -m emulator compare`.
+
+Emulator tworzy w `root` te same pliki co Linux i aktualizuje je z modelu: częstotliwość z governora i limitu, moc P = P_idle + C·V²·f·obciążenie, temperatura z modelu pierwszego rzędu. Wyniki trzeba oznaczać na prezentacji jako symulację, a nie pomiar.
