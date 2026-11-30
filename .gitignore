@@ -3,3 +3,9 @@ __pycache__/
 .pytest_cache/
 .superpowers/
 superpowers/
+
+# materialy spoza kodu (trzymane tylko lokalnie)
+*.pptx
+*.pdf
+*.jpg
+wyniki/

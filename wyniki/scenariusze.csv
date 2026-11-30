@@ -1,8 +1,0 @@
-scenariusz;wykorzystanie [%];zmiana wykorzystania [p.p.];temperatura [°C];zmiana maks. taktowania [%];oczekiwane;zgodność;aktywne reguły (siła)
-Bezczynność;5;0;40;-10.00;spadek;OK;R7 (1.00)
-Start zadania;40;30;45;8.33;wzrost;OK;R3 (0.67), R6 (0.33)
-Koniec zadania;40;-30;45;-10.00;spadek;OK;R5 (0.67), R8 (0.33)
-Średnie, stałe wykorzystanie;50;0;50;0.00;bez zmian;OK;R4 (1.00)
-Pełne wykorzystanie, chłodno;100;0;45;20.00;wzrost;OK;R2 (1.00)
-Pełne wykorzystanie, ciepło;100;0;75;-3.33;spadek;OK;R1 (0.33), R10 (0.67)
-Pełne wykorzystanie, gorąco;100;0;95;-20.00;spadek;OK;R1 (1.00)
