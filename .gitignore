@@ -4,8 +4,12 @@ __pycache__/
 .superpowers/
 superpowers/
 
-# materialy spoza kodu (trzymane tylko lokalnie)
+# materialy spoza kodu (trzymane tylko lokalnie), poza aktualna prezentacja
 *.pptx
+!Prezentacja_FIS_rozmyte_taktowanie.pptx
 *.pdf
 *.jpg
-wyniki/
+
+# materialy do nauki (tylko dla zespolu)
+WIEDZA_O_PROJEKCIE.md
+nauka.html

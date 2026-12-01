@@ -76,27 +76,17 @@ Część wartości ma źródło w dokumentacji albo w literaturze. Pozostałe to
 | Wartość | Uzasadnienie | Źródło |
 |---|---|---|
 | Model Sugeno rzędu 0, AND = min, średnia ważona | Klasyczna postać modelu Takagi–Sugeno | [1] |
-| Funkcje trójkątne i trapezowe | Teoretyczne uzasadnienie ich powszechnego użycia | [2] |
-| Sąsiednie zbiory zachodzą tak, że stopnie sumują się do 1 | Podział Ruspiniego: brak luk i płynne przejścia | [3] |
-| Wykorzystanie procesora: „niskie” do 20%, „wysokie” od 80% | Domyślne progi Linuksa: `down_threshold` = 20 (governor conservative) i `up_threshold` = 80 (governor ondemand) | [4], [5] |
-| Krok wyjścia 5% (oraz 10% i 20% jako mocniejsze reakcje) | Governor conservative domyślnie zmienia taktowanie o 5% częstotliwości maksymalnej | [4] |
-| Temperatura CPU do 100°C, „wysoka” w pełni od 85°C | Procesor sam zwalnia po przekroczeniu Tj,max: zwykle 100–110°C u Intela, 95°C np. w AMD Ryzen 7 7700. Od 85°C zostaje zapas co najmniej 10°C | [6], [7] |
-| Emulator wzorowany na AMD Ryzen 7 7700: 8 rdzeni, maksymalne taktowanie 3800 MHz, 65 W przy pełnym obciążeniu | Ryzen 7 7700: 8 rdzeni, taktowanie bazowe 3,8 GHz, TDP 65 W. Boost do 5,3 GHz jest pominięty, a pojemność C = 1,37 dobrano tak, żeby przy 3,8 GHz moc wynosiła 65 W | [7] |
-| Moc ~ C·V²·f, napięcie rośnie razem z częstotliwością | Model mocy dynamicznej CMOS stosowany w pracach o DVFS | [8] |
-| Stała czasowa nagrzewania τ = 20 s | Stała czasowa radiatora jest rzędu dziesiątek sekund | [9] |
-| Opór cieplny 0,9 K/W (bez sterownika ok. 89°C przy 65 W) | Słabsze, fabryczne chłodzenie. Testy pokazały, że 65-watowy i7-12700 z fabrycznym coolerem Intela dochodzi do 100°C | [10] |
-| Rozmyte sterowanie temperaturą procesora | Takie podejście jest stosowane w badaniach jako alternatywa dla regulatora PID | [11] |
-| Minimalne taktowanie 800 MHz, napięcie 0,7–1,2 V | Przyjęte. Najniższy punkt pracy (LFM) i zakres napięć różnią się między modelami, a znalezione źródła nie podają jednej wartości | — |
+| Funkcje trójkątne i trapezowe, sąsiednie stopnie sumują się do 1 | Proste, czytelne i uzasadnione teoretycznie. Brak luk między zbiorami daje płynne przejścia | [2] |
+| Wykorzystanie procesora: „niskie” do 20%, „wysokie” od 80% | Domyślne progi Linuksa: `down_threshold` = 20 (governor conservative) i `up_threshold` = 80 (governor ondemand) | [3] |
+| Krok wyjścia 5% (oraz 10% i 20% jako mocniejsze reakcje) | Governor conservative domyślnie zmienia taktowanie o 5% częstotliwości maksymalnej | [3] |
+| Emulator wzorowany na AMD Ryzen 7 7700: 8 rdzeni, 3800 MHz, 65 W, „wysoka” temperatura w pełni od 85°C | Ryzen 7 7700: 8 rdzeni, taktowanie bazowe 3,8 GHz, TDP 65 W, Tj,max 95°C (od 85°C zostaje 10°C zapasu). Boost do 5,3 GHz pominięty, pojemność C = 1,37 dobrana tak, żeby przy 3,8 GHz moc wynosiła 65 W | [4] |
+| Moc ~ C·V²·f, napięcie rośnie razem z częstotliwością | Model mocy dynamicznej CMOS stosowany w pracach o DVFS | [5] |
+| Stała czasowa τ = 20 s, opór cieplny 0,9 K/W | Przyjęte. Radiator nagrzewa się w ciągu dziesiątek sekund, a 0,9 K/W odpowiada słabszemu chłodzeniu (bez sterownika ok. 88,5°C przy 65 W) | — |
+| Minimalne taktowanie 800 MHz, napięcie 0,7–1,2 V | Przyjęte. Najniższy punkt pracy i zakres napięć różnią się między modelami procesorów | — |
 | Zmiana wykorzystania ±20 i ±50 p.p., krok 0,5 s, wygładzanie α = 0,5 | Decyzje projektowe. Linux sprawdza obciążenie zwykle co ~10 ms, a 0,5 s wybrano, żeby zmiany były widoczne na wykresach | — |
 
 1. T. Takagi, M. Sugeno, *Fuzzy identification of systems and its applications to modeling and control*, IEEE Trans. Systems, Man, and Cybernetics, SMC-15(1), 1985, s. 116–132.
 2. W. Pedrycz, *Why triangular membership functions?*, Fuzzy Sets and Systems 64(1), 1994, s. 21–30, doi:10.1016/0165-0114(94)90003-5.
-3. E. H. Ruspini, *A new approach to clustering*, Information and Control 15(1), 1969, s. 22–32.
-4. Dokumentacja jądra Linux, *CPU frequency governors*: https://www.kernel.org/doc/Documentation/cpu-freq/governors.txt
-5. Kod jądra Linux, `drivers/cpufreq/cpufreq_ondemand.c` (`DEF_FREQUENCY_UP_THRESHOLD = 80`).
-6. Intel, *Information about Temperature for Intel Processors*: https://www.intel.com/content/www/us/en/support/articles/000005597.html
-7. AMD, *Ryzen 7 7700*: https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7700.html
-8. A. Beloglazov i in., *A Taxonomy and Survey of Energy-Efficient Data Centers and Cloud Computing Systems*, 2010: https://arxiv.org/abs/1007.0066
-9. J. Srinivasan, S. V. Adve, *The Importance of Heat-Sink Modeling for DTM and a Correction to "Predictive DTM for Multimedia Applications"*, WDDD 2005: https://pharm.ece.wisc.edu/wddd/2005/papers/WDDD05_srinivasan.pdf
-10. PC Gamer, *Intel's upcoming Alder Lake stock cooler gets tested*: https://www.pcgamer.com/intels-upcoming-alder-lake-stock-cooler-gets-tested
-11. G. Bambini i in., *Modeling and Controlling Many-Core HPC Processors: an Alternative to PID and Moving Average Algorithms*, 2024: https://arxiv.org/abs/2405.18030
+3. Dokumentacja i kod jądra Linux: *CPU frequency governors* (https://www.kernel.org/doc/Documentation/cpu-freq/governors.txt) oraz `drivers/cpufreq/cpufreq_ondemand.c` (`DEF_FREQUENCY_UP_THRESHOLD = 80`).
+4. AMD, *Ryzen 7 7700*: https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7700.html
+5. A. Beloglazov i in., *A Taxonomy and Survey of Energy-Efficient Data Centers and Cloud Computing Systems*, 2010: https://arxiv.org/abs/1007.0066

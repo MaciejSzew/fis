@@ -1,0 +1,9 @@
+chłodzenie;wariant;energia [J];temp. maks. [°C];wykonana praca [%];suma zmian taktowania [GHz];wahania 100-150 s [MHz]
+0.9 K/W;przed strojeniem;11105.0;74.7;89.1;20.2;323.3
+0.9 K/W;R1: −20% → −10%;11460.1;76.9;90.8;17.3;322.1
+0.9 K/W;wszystkie wyjścia ×0,5;11023.1;75.3;88.5;17.6;333.4
+0.9 K/W;prognoza temperatury 5 s (wybrany);11069.4;73.0;89.1;12.3;0.0
+1.5 K/W;przed strojeniem;7558.5;78.0;68.0;40.1;636.2
+1.5 K/W;R1: −20% → −10%;7796.0;81.0;69.8;32.6;625.8
+1.5 K/W;wszystkie wyjścia ×0,5;7524.9;79.7;67.8;31.5;555.5
+1.5 K/W;prognoza temperatury 5 s (wybrany);7490.2;73.0;69.3;14.5;0.0

@@ -377,7 +377,7 @@ def plot_surfaces():
         ax.plot_surface(load_grid, temp_grid, out, cmap="coolwarm", vmin=-20, vmax=20, edgecolor="none")
         ax.set(title=f"Zmiana wykorzystania = {trend:+d} p.p.", xlabel="wykorzystanie [%]",
                ylabel="temperatura [°C]", zlabel="zmiana taktowania [%]", zlim=(-20, 20))
-        ax.view_init(elev=28, azim=-130)
+        ax.view_init(elev=28, azim=50)  # szczyt (chłodno, duże wykorzystanie) z tyłu, żeby nie zasłaniał reszty
     fig.suptitle("Powierzchnie wnioskowania: zmiana maksymalnego taktowania")
     fig.tight_layout()
     fig.savefig(OUT_DIR / "powierzchnie.png", dpi=150)
