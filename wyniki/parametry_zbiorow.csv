@@ -1,0 +1,10 @@
+zmienna;zbiór;typ;parametry
+Wykorzystanie procesora [%];niskie;trapezowa;0, 0, 20, 50
+Wykorzystanie procesora [%];średnie;trójkątna;20, 50, 80
+Wykorzystanie procesora [%];wysokie;trapezowa;50, 80, 100, 100
+Zmiana wykorzystania [p.p. na 0,5 s];spada;trapezowa;-50, -50, -20, 0
+Zmiana wykorzystania [p.p. na 0,5 s];stały;trójkątna;-20, 0, 20
+Zmiana wykorzystania [p.p. na 0,5 s];rośnie;trapezowa;0, 20, 50, 50
+Temperatura CPU, prognoza za 5 s [°C];niska;trapezowa;30, 30, 55, 70
+Temperatura CPU, prognoza za 5 s [°C];średnia;trójkątna;55, 70, 85
+Temperatura CPU, prognoza za 5 s [°C];wysoka;trapezowa;70, 85, 100, 100
