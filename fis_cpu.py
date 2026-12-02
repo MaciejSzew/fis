@@ -1,16 +1,3 @@
-"""Rozmyty sterownik taktowania CPU na emulowanym procesorze.
-
-Uruchom: python fis_cpu.py            (okno z suwakami)
-         python fis_cpu.py --analiza  (scenariusze, wykresy i porównanie zapisane w katalogu wyniki/)
-
-Model Sugeno rzędu zerowego co 0,5 s zmienia maksymalne taktowanie procesora.
-Wejścia: wykorzystanie procesora [%], zmiana wykorzystania [p.p. na 0,5 s],
-temperatura CPU prognozowana za 5 s [°C].
-Wyjście: zmiana maksymalnego taktowania [% z 3800 MHz]. AND = min, wynik = średnia ważona.
-
-Suwakami zmieniasz warunki pracy emulowanego procesora, a okno pokazuje na żywo
-przebiegi, stopnie przynależności wejść i siłę każdej reguły.
-"""
 import csv
 import sys
 from pathlib import Path
@@ -19,8 +6,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FuncAnimation
 from matplotlib.widgets import Slider
-
-# ============================== MODEL ROZMYTY ==============================
 
 # Krotka 3-elementowa to trójkąt, 4-elementowa to trapez.
 INPUTS = {
@@ -64,7 +49,7 @@ RULES = [
 
 
 def membership(x, params):
-    """Stopień przynależności do zbioru trójkątnego (a, b, c) albo trapezowego (a, b, c, d)."""
+    #Stopień przynależności do zbioru trójkątnego
     a, b, c, d = params if len(params) == 4 else (params[0], params[1], params[1], params[2])
     if b <= x <= c:
         return 1.0
@@ -81,7 +66,7 @@ def degree(name, value, set_name):
 
 
 def rule_strengths(load, trend, temp):
-    """Siła każdej reguły: minimum stopni przynależności jej przesłanek."""
+    #Siła każdej reguły
     strengths = []
     for temp_set, load_set, trend_set, _ in RULES:
         degrees = [degree("temp", temp, temp_set)]
@@ -94,42 +79,31 @@ def rule_strengths(load, trend, temp):
 
 
 def infer(load, trend, temp):
-    """Wyjście Sugeno: średnia wyjść reguł ważona ich siłą."""
     strengths = rule_strengths(load, trend, temp)
     total = sum(strengths)
-    if total == 0:  # przy obecnych regułach niemożliwe: pokrywają całą przestrzeń wejść
+    if total == 0:
         return 0.0
     return sum(s * rule[3] for s, rule in zip(strengths, RULES)) / total
 
 
-# ============================ EMULATOR PROCESORA ============================
-
 class Cpu:
-    """Prosty model: napięcie rośnie z częstotliwością, moc ~ C·V²·f, temperatura dąży do T_ot + R·P.
-
-    Wzorowany na AMD Ryzen 7 7700: 8 rdzeni, taktowanie bazowe 3,8 GHz, TDP 65 W, Tj,max 95°C.
-    Boost (do 5,3 GHz) jest pominięty: przy pełnym obciążeniu 3,8 GHz daje 65 W.
-
-    Parametry są przyjęte, a nie zmierzone: to symulacja, a nie pomiar prawdziwego procesora.
-    """
     CORES = 8
     MIN_MHZ, MAX_MHZ = 800, 3800
     V_MIN, V_MAX = 0.7, 1.2
     IDLE_W = 5.0
-    CAPACITANCE = 1.37  # W / (V² · GHz) na rdzeń: 5 W + 8 · 1,37 · 1,2² · 3,8 ≈ 65 W
+    CAPACITANCE = 1.37  # W / (V² · GHz) na rdzeń
     TAU_S = 20.0
-    BACKGROUND = 0.03  # procesy w tle jako ułamek mocy rdzenia przy f_max
+    BACKGROUND = 0.03  # obciążenie od procesów w tle
 
     def __init__(self):
         self.limit_pct = 100.0
         self.temp_c = 30.0
         self.load_pct = 0.0
         self.power_w = self.IDLE_W
-        # warunki pracy zmieniane suwakami
-        self.demand_pct = 0.0  # procent mocy rdzenia przy częstotliwości maksymalnej
+        self.demand_pct = 0.0
         self.busy_cores = 8
         self.ambient_c = 30.0
-        self.thermal_r = 0.9  # K/W: im więcej, tym słabsze chłodzenie
+        self.thermal_r = 0.9  # K/W
 
     @property
     def freq_mhz(self):
@@ -137,7 +111,6 @@ class Cpu:
 
     def tick(self, dt):
         speed = self.freq_mhz / self.MAX_MHZ
-        # Przy niższej częstotliwości to samo zapotrzebowanie daje większe obciążenie.
         busy = min(max(self.demand_pct / 100, self.BACKGROUND) / speed, 1.0)
         idle = min(self.BACKGROUND / speed, 1.0)
         utils = [busy] * self.busy_cores + [idle] * (self.CORES - self.busy_cores)
@@ -150,18 +123,10 @@ class Cpu:
         self.temp_c += (target - self.temp_c) * dt / self.TAU_S
 
 
-# ================================ STEROWNIK ================================
-
-PREDICT_S = 5.0  # horyzont prognozy temperatury (wynik strojenia; 0 = wersja przed strojeniem)
+PREDICT_S = 5.0  # horyzont prognozy temperatury [s]
 
 
 class Controller:
-    """Co cykl: wygładza obciążenie, liczy trend, prognozuje temperaturę, pyta model o zmianę i przesuwa limit.
-
-    Temperatura reaguje na zmianę taktowania z opóźnieniem (stała czasowa radiatora 20 s), więc sterownik
-    patrzący na bieżącą temperaturę przeregulowuje i oscyluje. Dlatego model dostaje temperaturę
-    prognozowaną: T + PREDICT_S · dT/dt (ekstrapolacja liniowa z dwóch ostatnich pomiarów).
-    """
 
     def __init__(self, cpu, alpha=0.5, predict_s=PREDICT_S, period_s=0.5):
         self.cpu = cpu
@@ -189,8 +154,6 @@ class Controller:
         return {"load": self.load, "trend": trend, "temp": temp, "temp_measured": measured,
                 "delta": delta, "limit": self.cpu.limit_pct}
 
-
-# ================================== OKNO ==================================
 
 PERIOD_S = 0.5
 WINDOW_S = 90
@@ -223,7 +186,7 @@ def main():
     grid = fig.add_gridspec(3, 3, left=0.05, right=0.98, top=0.88, bottom=0.30,
                             hspace=0.8, wspace=0.18, width_ratios=[1.2, 1, 1.3])
 
-    # Lewa kolumna: przebiegi w czasie.
+    # Lewa kolumna: przebiegi w czasie
     series_axes = {}
     series_lines = {}
     for row, (key, title, ylim) in enumerate([("load", "Wykorzystanie procesora [%]", (0, 105)),
@@ -236,7 +199,7 @@ def main():
         series_axes[key] = ax
     series_axes["temp"].set_xlabel("Czas [s]")
 
-    # Środkowa kolumna: funkcje przynależności z bieżącą wartością wejścia.
+    # Środkowa kolumna: funkcje przynależności z bieżącą wartością wejścia
     markers = {}
     for row, (name, (title, bounds, sets)) in enumerate(INPUTS.items()):
         ax = fig.add_subplot(grid[row, 1])
@@ -250,7 +213,7 @@ def main():
         ax.set(xlim=bounds, ylim=(0, 1.08))
         ax.grid(alpha=0.3)
 
-    # Prawa kolumna: siła reguł.
+    # Prawa kolumna: siła reguł
     rules_ax = fig.add_subplot(grid[:, 2])
     outputs = [rule[3] for rule in RULES]
     bar_colors = ["#2a78d6" if o < 0 else "#eb6834" if o > 0 else "#999999" for o in outputs]
@@ -270,7 +233,7 @@ def main():
         ax = fig.add_axes([0.25, 0.17 - row * 0.045, 0.5, 0.025])
         slider = Slider(ax, label, low, high, valinit=start, valstep=step, color=COLORS[0])
         slider.on_changed(lambda value, field=field: setattr(cpu, field, int(value) if field == "busy_cores" else value))
-        sliders.append(slider)  # referencje muszą żyć, inaczej suwaki przestają działać
+        sliders.append(slider)
 
     def update(_frame):
         cpu.tick(PERIOD_S)
@@ -292,7 +255,7 @@ def main():
 
         for bar, strength in zip(bars, rule_strengths(sample["load"], sample["trend"], sample["temp"])):
             bar.set_width(strength)
-        delta = round(sample["delta"], 1) + 0.0  # + 0.0 zamienia −0.0 na 0.0
+        delta = round(sample["delta"], 1) + 0.0
         result_text.set_text(f"Wyjście: maksymalne taktowanie {delta:+.1f}% "
                              f"({round(delta * Cpu.MAX_MHZ / 100) + 0:+d} MHz)\n"
                              f"(średnia wyjść reguł ważona ich siłą)")
@@ -303,11 +266,9 @@ def main():
     plt.show()
 
 
-# ================================= ANALIZA =================================
-
 OUT_DIR = Path("wyniki")
 
-# nazwa, wykorzystanie [%], zmiana wykorzystania [p.p.], temperatura [°C], oczekiwany kierunek zmiany
+# nazwa, wykorzystanie, zmiana wykorzystania, temperatura, oczekiwany kierunek zmiany
 SCENARIOS = [
     ("Bezczynność", 5, 0, 40, -1),
     ("Start zadania", 40, 30, 45, 1),
@@ -319,7 +280,7 @@ SCENARIOS = [
 ]
 DIRECTION = {-1: "spadek", 0: "bez zmian", 1: "wzrost"}
 
-# Profil zapotrzebowania do symulacji w czasie: (czas trwania [s], zapotrzebowanie na moc [%]).
+# (czas trwania, zapotrzebowanie na moc)
 PROFILE = [(30, 0), (120, 100), (60, 40), (30, 0), (60, 100)]
 
 
@@ -377,7 +338,7 @@ def plot_surfaces():
         ax.plot_surface(load_grid, temp_grid, out, cmap="coolwarm", vmin=-20, vmax=20, edgecolor="none")
         ax.set(title=f"Zmiana wykorzystania = {trend:+d} p.p.", xlabel="wykorzystanie [%]",
                ylabel="temperatura [°C]", zlabel="zmiana taktowania [%]", zlim=(-20, 20))
-        ax.view_init(elev=28, azim=50)  # szczyt (chłodno, duże wykorzystanie) z tyłu, żeby nie zasłaniał reszty
+        ax.view_init(elev=28, azim=50)
     fig.suptitle("Powierzchnie wnioskowania: zmiana maksymalnego taktowania")
     fig.tight_layout()
     fig.savefig(OUT_DIR / "powierzchnie.png", dpi=150)
@@ -406,7 +367,6 @@ def plot_trends():
 
 
 def simulate(use_fuzzy, thermal_r=0.9, ambient_c=30.0, predict_s=PREDICT_S):
-    """Przebieg profilu PROFILE: ze sterownikiem rozmytym albo przy stałym maksymalnym taktowaniu."""
     cpu = Cpu()
     cpu.thermal_r, cpu.ambient_c, cpu.temp_c = thermal_r, ambient_c, ambient_c
     controller = Controller(cpu, predict_s=predict_s, period_s=PERIOD_S) if use_fuzzy else None
@@ -419,13 +379,13 @@ def simulate(use_fuzzy, thermal_r=0.9, ambient_c=30.0, predict_s=PREDICT_S):
         cpu.tick(PERIOD_S)
         energy += cpu.power_w * PERIOD_S
         requested += demand / 100 * PERIOD_S
-        served += min(demand / 100, speed) * PERIOD_S  # rdzeń nie wykona więcej, niż pozwala taktowanie
+        served += min(demand / 100, speed) * PERIOD_S
         if controller:
             controller.step()
         for key, value in zip(log, (k * PERIOD_S, demand, cpu.freq_mhz, cpu.temp_c, cpu.power_w)):
             log[key].append(value)
     freq = np.array(log["freq"])
-    settled = freq[int(100 / PERIOD_S):int(150 / PERIOD_S)]  # druga połowa pierwszego pełnego obciążenia
+    settled = freq[int(100 / PERIOD_S):int(150 / PERIOD_S)]
     summary = {"energia [J]": energy, "temp. maks. [°C]": max(log["temp"]),
                "wykonana praca [%]": 100 * served / requested,
                "suma zmian taktowania [GHz]": np.abs(np.diff(freq)).sum() / 1000,
@@ -434,7 +394,6 @@ def simulate(use_fuzzy, thermal_r=0.9, ambient_c=30.0, predict_s=PREDICT_S):
 
 
 def with_rules(rules, fn):
-    """Uruchamia fn() z tymczasowo podmienioną bazą reguł (do porównania wariantów strojenia)."""
     saved = RULES[:]
     RULES[:] = rules
     try:
