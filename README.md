@@ -4,7 +4,7 @@ Sterownik Sugeno, który co 0,5 s ustawia maksymalne taktowanie emulowanego proc
 
 ## Uruchomienie
 
-Wymagane biblioteki `numpy` i `matplotlib` (`requirements.txt`).
+Wymagany Python oraz biblioteki `numpy` i `matplotlib` (`requirements.txt`).
 
 ```bash
 python -m venv .venv
