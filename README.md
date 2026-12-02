@@ -4,13 +4,13 @@ Sterownik Sugeno, który co 0,5 s ustawia maksymalne taktowanie emulowanego proc
 
 ## Uruchomienie
 
-Wymagany Python 3.10+ oraz biblioteki `numpy` i `matplotlib` (`requirements.txt`).
+Wymagany Python oraz biblioteki `numpy` i `matplotlib` (`requirements.txt`).
 
 ```bash
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python fis_cpu.py             # okno z symulacją i suwakami (demo)
-.venv\Scripts\python fis_cpu.py --analiza   # scenariusze, wykresy i strojenie do katalogu wyniki/
+.venv\Scripts\python fis_cpu.py
+.venv\Scripts\python fis_cpu.py --analiza
 ```
 
 Na Linuksie i macOS zamiast `.venv\Scripts\` wpisz `.venv/bin/`.
